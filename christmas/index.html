@@ -382,103 +382,142 @@ function pushP(x,y,z,type,shade,size){
 }
 function treeRadius(y){ /* y: -1.5..1.55 */
   var t=clamp((y+1.5)/3.05,0,1);
-  return 1.5*Math.pow(1-t,1.12)+.02;
+  return 1.38*Math.pow(1-t,1.04)+.015;
 }
 function buildParticles(){
-  var needleN=Math.floor(BUDGET*.58),frostN=Math.floor(BUDGET*.085),crystalN=Math.floor(BUDGET*.06),
-      dustN=Math.floor(BUDGET*.055),bandN=Math.floor(BUDGET*.04);
-  /* layered drooping boughs: branches with needle clusters + hanging strands */
-  var layers=27,perLayer=Math.floor(needleN/layers);
+  /* ---- structured pine: tiered bough skeleton, needles strictly along branches ---- */
+  var needleN=Math.floor(BUDGET*.80),frostN=Math.floor(BUDGET*.014),crystalN=Math.floor(BUDGET*.012),
+      dustN=Math.floor(BUDGET*.014),bandN=Math.floor(BUDGET*.006);
+  var layers=20;
+  /* weight layers by circumference so lower tiers get more needles */
+  var layerW=[],wSum=0;
   for(var L=0;L<layers;L++){
-    var lt=L/(layers-1),yBase=-1.38+lt*2.72,rBase=treeRadius(yBase);
-    var branches=Math.max(5,Math.round(15*(1-lt)+6));
+    var lt0=L/(layers-1),y0=-1.36+lt0*2.78;
+    var w=.35+treeRadius(y0);layerW.push(w);wSum+=w;
+  }
+  for(var L=0;L<layers;L++){
+    var lt=L/(layers-1);                 /* 0 bottom .. 1 top */
+    var yBase=-1.36+lt*2.78;             /* tier root height on trunk */
+    var rBase=treeRadius(yBase);
+    var branches=Math.round(lerp(13,6,lt));
+    var tierN=Math.floor(needleN*layerW[L]/wSum);
+    var perBranch=Math.floor(tierN/branches);
     for(var b=0;b<branches;b++){
-      var ang=(b/branches)*Math.PI*2+rr(-.16,.16)+L*.62;
-      var blen=rBase*rr(.82,1.12),n=Math.floor(perLayer/branches);
-      for(var i=0;i<n;i++){
-        var s=Math.pow(rand(),.8); /* along branch */
-        var bx=Math.cos(ang)*blen*s,bz=Math.sin(ang)*blen*s;
-        var by=yBase+Math.sin(s*Math.PI)*.075-s*s*.24*(1-lt*.5); /* rise then droop */
-        var spread=.028+.085*s;
-        var hang=rand()<.3?Math.pow(rand(),2)*.17:0; /* hanging needle strands */
-        var shade=clamp(.10+s*.52+lt*.18+gauss()*.12,0,.88);
-        pushP(bx+gauss()*spread,by+gauss()*spread*.55-hang,bz+gauss()*spread,
-          TYPES.NEEDLE,shade,rr(1.5,2.9));
+      /* golden-angle-ish stagger so tiers don't align into spokes */
+      var ang=(b/branches)*Math.PI*2+L*2.39996+rr(-.05,.05);
+      var blen=rBase*rr(.94,1.04);
+      var droop=lerp(.21,.10,lt);        /* lower boughs droop more */
+      var dirx=Math.cos(ang),dirz=Math.sin(ang);
+      var perpx=-dirz,perpz=dirx;
+      for(var i=0;i<perBranch;i++){
+        var kind=rand();
+        var px,py,pz,shade;
+        if(kind<.52){
+          /* main bough: needles hug the branch line, dense at root, sparse at tip */
+          var s=Math.pow(rand(),1.25);
+          var along=blen*s;
+          var wid=(.012+.055*Math.sin(Math.PI*Math.min(1,s*1.12)))*(1-lt*.35);
+          var off=gauss()*wid;
+          px=dirx*along+perpx*off;pz=dirz*along+perpz*off;
+          py=yBase+Math.sin(s*Math.PI)*.045-Math.pow(s,1.7)*droop+gauss()*.016;
+          shade=clamp(.12+s*.5+lt*.14+gauss()*.05,0,.8);
+        }else{
+          /* side twiglets: fern-like, angled off the main bough, drooping */
+          var sa=rr(.18,.92);                       /* twig anchor along bough */
+          var side=rand()<.5?-1:1;
+          var twigLen=blen*.34*(1-sa*.72)*rr(.7,1.1);
+          var ta=ang+side*rr(.55,.85);
+          var ts=Math.pow(rand(),1.15);
+          var ax=dirx*blen*sa,az=dirz*blen*sa;
+          var ay=yBase+Math.sin(sa*Math.PI)*.045-Math.pow(sa,1.7)*droop;
+          var wid2=.008+.03*Math.sin(Math.PI*ts);
+          var off2=gauss()*wid2;
+          px=ax+Math.cos(ta)*twigLen*ts-Math.sin(ta)*off2;
+          pz=az+Math.sin(ta)*twigLen*ts+Math.cos(ta)*off2;
+          py=ay-Math.pow(ts,1.6)*droop*.42+gauss()*.013;
+          shade=clamp(.16+sa*.36+ts*.22+lt*.14+gauss()*.05,0,.84);
+        }
+        pushP(px,py,pz,TYPES.NEEDLE,shade,rr(1.25,2.25));
       }
     }
   }
-  /* dark interior fill for volume */
-  var fillN=Math.floor(BUDGET*.07);
+  /* leader shoot: slim upright tip above top tier */
+  for(var i=0;i<Math.floor(BUDGET*.012);i++){
+    var s3=Math.pow(rand(),.8),y7=1.34+s3*.24,r7=.045*(1-s3)+.006,a7=rand()*Math.PI*2;
+    pushP(Math.cos(a7)*r7*Math.sqrt(rand()),y7,Math.sin(a7)*r7*Math.sqrt(rand()),
+      TYPES.NEEDLE,clamp(.35+s3*.4+gauss()*.06,0,.85),rr(1.2,2));
+  }
+  /* dark core fill, kept well inside silhouette so outline stays branch-defined */
+  var fillN=Math.floor(BUDGET*.045);
   for(var i=0;i<fillN;i++){
-    var y=rr(-1.42,1.34),r=treeRadius(y)*Math.sqrt(rand())*.8,a=rand()*Math.PI*2;
-    pushP(Math.cos(a)*r,y,Math.sin(a)*r,TYPES.NEEDLE,rr(.02,.2),rr(1.6,3));
+    var y=rr(-1.40,1.30),r=treeRadius(y)*Math.sqrt(rand())*.52,a=rand()*Math.PI*2;
+    pushP(Math.cos(a)*r,y,Math.sin(a)*r,TYPES.NEEDLE,rr(.01,.14),rr(1.4,2.4));
   }
-  /* frost tips on branch ends + upper surfaces */
+  /* frost: only on outer branch tips, sparse and restrained */
   for(var i=0;i<frostN;i++){
-    var lt2=Math.pow(rand(),.9),y2=-1.36+lt2*2.7,r2=treeRadius(y2)*rr(.78,1.08),a2=rand()*Math.PI*2;
-    pushP(Math.cos(a2)*r2,y2+gauss()*.05-Math.pow(r2,2)*.1,Math.sin(a2)*r2,
-      TYPES.FROST,rr(.65,1),rr(1.3,2.6));
+    var lt2=Math.pow(rand(),.85),y2=-1.34+lt2*2.72,r2=treeRadius(y2)*rr(.9,1.02),a2=rand()*Math.PI*2;
+    pushP(Math.cos(a2)*r2,y2-Math.pow(r2/treeRadius(y2),1.7)*lerp(.21,.10,lt2)+gauss()*.02,Math.sin(a2)*r2,
+      TYPES.FROST,rr(.7,1),rr(1.1,1.9));
   }
-  /* crystal shards among branches */
+  /* crystal shards: rare accent */
   for(var i=0;i<crystalN;i++){
-    var lt3=rand(),y3=-1.3+lt3*2.6,r3=treeRadius(y3)*rr(.55,1.02),a3=rand()*Math.PI*2;
-    pushP(Math.cos(a3)*r3,y3+gauss()*.07,Math.sin(a3)*r3,TYPES.CRYSTAL,rr(.5,1),rr(2.6,5.2));
+    var lt3=rand(),y3=-1.25+lt3*2.5,r3=treeRadius(y3)*rr(.72,.98),a3=rand()*Math.PI*2;
+    pushP(Math.cos(a3)*r3,y3+gauss()*.04,Math.sin(a3)*r3,TYPES.CRYSTAL,rr(.55,1),rr(2.2,3.8));
   }
-  /* fine dust motes around tree */
+  /* sparse dust motes */
   for(var i=0;i<dustN;i++){
-    var y4=rr(-1.6,1.8),r4=treeRadius(clamp(y4,-1.5,1.5))*rr(1.02,1.65),a4=rand()*Math.PI*2;
-    pushP(Math.cos(a4)*r4,y4,Math.sin(a4)*r4,TYPES.DUST,rr(.4,1),rr(1,2.1));
+    var y4=rr(-1.55,1.75),r4=treeRadius(clamp(y4,-1.5,1.5))*rr(1.08,1.6),a4=rand()*Math.PI*2;
+    pushP(Math.cos(a4)*r4,y4,Math.sin(a4)*r4,TYPES.DUST,rr(.4,1),rr(.9,1.7));
   }
-  /* bokeh orbs */
-  for(var i=0;i<340;i++){
-    var y5=rr(-1.35,1.45),r5=treeRadius(y5)*rr(.7,1.25),a5=rand()*Math.PI*2;
-    pushP(Math.cos(a5)*r5,y5,Math.sin(a5)*r5,TYPES.BOKEH,rr(.35,.9),rr(9,20));
+  /* very few soft bokeh orbs */
+  for(var i=0;i<70;i++){
+    var y5=rr(-1.3,1.4),r5=treeRadius(y5)*rr(.85,1.3),a5=rand()*Math.PI*2;
+    pushP(Math.cos(a5)*r5,y5,Math.sin(a5)*r5,TYPES.BOKEH,rr(.35,.9),rr(7,13));
   }
-  /* one restrained spiral light band, ~3 turns */
+  /* whisper-thin spiral band, pure accent */
   for(var i=0;i<bandN;i++){
-    var s2=i/bandN,y6=lerp(-1.34,1.42,s2),r6=treeRadius(y6)*1.03+.015,a6=s2*Math.PI*6.1+.7;
-    pushP(Math.cos(a6)*r6+gauss()*.012,y6+gauss()*.012,Math.sin(a6)*r6+gauss()*.012,
-      TYPES.BAND,rr(.75,1),rr(1.7,3));
+    var s2=i/bandN,y6=lerp(-1.30,1.36,s2),r6=treeRadius(y6)*1.005+.01,a6=s2*Math.PI*6.1+.7;
+    pushP(Math.cos(a6)*r6+gauss()*.006,y6+gauss()*.006,Math.sin(a6)*r6+gauss()*.006,
+      TYPES.BAND,rr(.75,1),rr(1.1,1.8));
   }
-  /* bells sparse on branch ends */
-  var bellSpots=[[.32,.9],[.95,.28],[1.7,-.25],[2.6,.62],[3.5,-.7],[4.4,.05],[5.3,-1.02],[5.9,.45]];
+  /* small neat bells on branch ends */
+  var bellSpots=[[.32,.86],[.95,.24],[1.7,-.3],[2.6,.56],[3.5,-.74],[4.4,0],[5.3,-1.04],[5.9,.4]];
   bellSpots.forEach(function(sp,bi){
-    var yb=sp[1],rb=treeRadius(yb)*.98,cx=Math.cos(sp[0])*rb,cz=Math.sin(sp[0])*rb;
-    for(var i=0;i<240;i++){
-      var u=rand()*Math.PI*2,v=Math.acos(rr(-1,1)),rad=.064;
-      pushP(cx+rad*Math.sin(v)*Math.cos(u),yb+rad*Math.cos(v)*1.12,cz+rad*Math.sin(v)*Math.sin(u),
-        TYPES.BELL,bi%3,rr(1.6,2.7)); /* shade encodes bell color slot */
+    var yb=sp[1],rb=treeRadius(yb)*.97,cx=Math.cos(sp[0])*rb,cz=Math.sin(sp[0])*rb;
+    for(var i=0;i<170;i++){
+      var u=rand()*Math.PI*2,v=Math.acos(rr(-1,1)),rad=.04;
+      pushP(cx+rad*Math.sin(v)*Math.cos(u),yb+rad*Math.cos(v)*1.15,cz+rad*Math.sin(v)*Math.sin(u),
+        TYPES.BELL,bi%3,rr(1.3,2.1));
     }
   });
-  /* star: two crossed planes, solid */
-  for(var i=0;i<2400;i++){
+  /* star: solid, modest */
+  for(var i=0;i<2600;i++){
     var ang7=rand()*Math.PI*2;
     var sector=(((ang7-Math.PI/2)%(Math.PI*2/5))+(Math.PI*2/5))%(Math.PI*2/5)/(Math.PI*2/5);
-    var starR=.20*(1-.58*Math.min(sector,1-sector)*2);
+    var starR=.185*(1-.58*Math.min(sector,1-sector)*2);
     var rad7=starR*Math.sqrt(rand());
-    var sx=Math.cos(ang7)*rad7,sy=1.74+Math.sin(ang7)*rad7;
-    pushP(sx,sy,gauss()*.012,TYPES.STAR,rr(.7,1),rr(1.7,3));
+    var sx=Math.cos(ang7)*rad7,sy=1.72+Math.sin(ang7)*rad7;
+    pushP(sx,sy,gauss()*.01,TYPES.STAR,rr(.75,1),rr(1.5,2.6));
   }
-  /* gifts at base */
-  var giftSpots=[[-.66,-1.56,.40,.21],[.58,-1.57,.46,.25],[1.0,-1.58,.16,.17],[-.18,-1.58,.58,.15]];
+  /* small tidy gifts at base */
+  var giftSpots=[[-.60,-1.58,.34,.17],[.52,-1.58,.40,.20],[.92,-1.59,.10,.14],[-.14,-1.59,.50,.13]];
   giftSpots.forEach(function(g){
-    for(var i=0;i<1350;i++){
+    for(var i=0;i<950;i++){
       var face=Math.floor(rand()*3),u=rr(-.5,.5)*g[3]*1.5,v=rr(0,1)*g[3],w=rr(-.5,.5)*g[3]*1.1;
       var gx=g[0]+u,gy=g[1]+v,gz=g[2]+w;
       if(face===0)gy=g[1]+g[3];else if(face===1)gz=g[2]+g[3]*.55;else gx=g[0]+g[3]*.75;
-      var ribbon=(Math.abs(u)<.022||Math.abs(w)<.022)?1:0;
-      pushP(gx,gy,gz,TYPES.GIFT,ribbon,rr(2,3.2));
+      var ribbon=(Math.abs(u)<.018||Math.abs(w)<.018)?1:0;
+      pushP(gx,gy,gz,TYPES.GIFT,ribbon,rr(1.7,2.6));
     }
   });
-  /* trunk */
-  for(var i=0;i<700;i++){
-    var a8=rand()*Math.PI*2,r8=.055*Math.sqrt(rand());
-    pushP(Math.cos(a8)*r8,rr(-1.58,-1.30),Math.sin(a8)*r8,TYPES.TRUNK,rr(.1,.5),rr(1.8,3));
+  /* visible dark trunk */
+  for(var i=0;i<800;i++){
+    var a8=rand()*Math.PI*2,r8=.05*Math.sqrt(rand());
+    pushP(Math.cos(a8)*r8,rr(-1.60,-1.24),Math.sin(a8)*r8,TYPES.TRUNK,rr(.15,.55),rr(1.6,2.6));
   }
-  /* flame sparks (candle phase stars) */
+  /* flame sparks (candle phase) */
   for(var i=0;i<1500;i++)pushP(gauss()*.4,rr(-.8,1.2),gauss()*.4,TYPES.FLAME,rr(.6,1),rr(1.4,2.8));
 }
-
 var VSH=[
 "attribute vec3 aPos;attribute vec3 aCandle;attribute vec3 aDir;attribute vec4 aMeta;",
 "uniform float uTime,uRot,uCandle,uDissolve,uGather,uScatter,uScale,uScaleX,uAspect,uOffX,uOffY,uPx,uBright,uGlowPass;",
@@ -511,12 +550,12 @@ var VSH=[
 " gl_Position=vec4(clip,clamp(-pos.z*.22,0.,.9),1.);",
 " float tw=.72+.28*sin(uTime*(2.+seed*3.)+seed*80.);",
 " vec3 col;float alpha=1.;float ps=size;",
-" if(type<.5){col=mix(uDeep,uMain,shade);col=mix(col,uLight,pow(shade,3.)*.34);alpha=.96;}",
-" else if(type<1.5){col=mix(uLight,vec3(1.),shade*.55);alpha=.62*tw;ps*=1.0;}",
-" else if(type<2.5){col=mix(uMain,uPale,.35+.6*shade);alpha=(.42+.36*tw);}",
-" else if(type<3.5){col=mix(uLight,uPale,shade);alpha=.5*tw;}",
+" if(type<.5){col=mix(uDeep,uMain,shade);col=mix(col,uLight,pow(shade,3.)*.22);vec2 nrm=normalize(tree.xz+vec2(.0001));float dif=.62+.5*max(dot(nrm,normalize(vec2(-.45,.89))),0.);col*=mix(1.,dif,1.-uCandle);alpha=.97;}",
+" else if(type<1.5){col=mix(uLight,vec3(1.),shade*.55);alpha=.5*tw;ps*=.95;}",
+" else if(type<2.5){col=mix(uMain,uPale,.35+.6*shade);alpha=(.34+.3*tw);}",
+" else if(type<3.5){col=mix(uLight,uPale,shade);alpha=.36*tw;}",
 " else if(type<4.5){col=mix(uLight,vec3(1.),.45);alpha=.10+.08*tw;}",
-" else if(type<5.5){col=mix(uBand,vec3(1.),.25);alpha=.78;ps*=.92;}",
+" else if(type<5.5){col=mix(uBand,vec3(1.),.2);alpha=.34;ps*=.85;}",
 " else if(type<6.5){col=shade<.5?vec3(.98,.55,.66):(shade<1.5?vec3(1.,.76,.36):vec3(.92,.30,.30));alpha=.98;}",
 " else if(type<7.5){col=mix(vec3(1.,.84,.48),vec3(1.,.95,.78),shade);alpha=.98;}",
 " else if(type<8.5){col=shade>.5?vec3(.95,.72,.34):vec3(.48,.10,.12);alpha=.98;}",
@@ -540,7 +579,7 @@ var FSH=[
 " float a;",
 " if(vType>1.5&&vType<2.5){float dia=abs(q.x)*1.5+abs(q.y)*2.4;a=smoothstep(1.,.25,dia);}", /* crystal shard */
 " else if(vType>3.5&&vType<4.5){a=smoothstep(1.,0.,d);a*=a;}", /* bokeh soft */
-" else{a=smoothstep(1.,.32,d);}",
+" else{a=smoothstep(1.,.5,d);}",
 " if(a<.012)discard;",
 " gl_FragColor=vec4(vColor.rgb,vColor.a*a);",
 "}"].join("\n");
