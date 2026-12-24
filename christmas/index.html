@@ -433,7 +433,7 @@ var canvas=$("gl"),gl=canvas.getContext("webgl",{alpha:true,antialias:false,dept
 if(!gl)$("gl-fallback").style.display="grid";
 var isTouch=matchMedia("(pointer:coarse)").matches;
 var cores=navigator.hardwareConcurrency||4,mem=navigator.deviceMemory||4;
-var BUDGET=isTouch?(cores<=4||mem<=3?62000:86000):112000;
+var BUDGET=isTouch?(cores<=4||mem<=3?36000:52000):112000; /* phone-first: WeChat webview must hold 30fps+ */
 var TYPES={NEEDLE:0,FROST:1,CRYSTAL:2,DUST:3,BOKEH:4,BAND:5,BELL:6,STAR:7,GIFT:8,TRUNK:9,FLAME:10};
 var P={pos:[],candle:[],dir:[],meta:[]}; /* meta: type, shade, size, seed */
 function pushP(x,y,z,type,shade,size){
@@ -765,7 +765,7 @@ for(var i=0;i<240;i++)CONVERGE.push({x:frand(),y:frand(),ty:frand(),tx:frand()*2
 for(var i=0;i<110;i++)BURST.push({a:frr(-Math.PI*.92,-Math.PI*.08),sp:frr(.25,1),s:frr(1,2.8),d:frand()*.25});
 for(var i=0;i<46;i++)TRAIL.push({d:frand(),y:frr(-14,20),s:frr(.8,2.4),tw:frand()*6.28});
 function sizeFx(){
-  var dpr=Math.min(devicePixelRatio||1,2);
+  var dpr=Math.min(devicePixelRatio||1,isTouch?1.6:2);
   [fxC,nebC].forEach(function(c){c.width=Math.round(view.w*dpr);c.height=Math.round(view.h*dpr)});
   fx.setTransform(dpr,0,0,dpr,0,0);neb.setTransform(dpr,0,0,dpr,0,0);
   drawNebula();
@@ -1477,7 +1477,7 @@ function phases(t){
 var view={w:0,h:0,dpr:1,scale:.44,scaleX:.46,aspect:.46,offX:.10,offY:.095};
 function resize(){
   view.w=innerWidth;view.h=innerHeight;
-  view.dpr=Math.min(devicePixelRatio||1,isTouch?2:2.5);
+  view.dpr=Math.min(devicePixelRatio||1,isTouch?1.6:2.5);
   canvas.width=Math.round(view.w*view.dpr);canvas.height=Math.round(view.h*view.dpr);
   if(gl)gl.viewport(0,0,canvas.width,canvas.height);
   view.aspect=view.w/view.h;
@@ -1512,7 +1512,7 @@ function frame(now){
   }
   if(!gl)return;
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  var px=view.dpr;
+  var px=view.dpr*(isTouch?1.35:1); /* fewer, slightly larger points on phones */
   /* pass 1: solid tree body (depth, normal blending) */
   gl.useProgram(prog);
   ["pos","candle","dir","meta"].forEach(function(n){var o=bufs[n];
@@ -1521,11 +1521,13 @@ function frame(now){
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(true);
   setUniforms(now/1000,t,ph,px);
   gl.drawArrays(gl.POINTS,0,drawCount);
-  /* pass 2: glow accents only, additive, no depth write */
-  gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);
-  gl.uniform1f(uni.uBright,ph.bright*1.05);gl.uniform1f(uni.uGlowPass,1);
-  gl.drawArrays(gl.POINTS,0,drawCount);
-  gl.depthMask(true);
+  /* pass 2: glow accents only (desktop; phones skip to hold frame rate) */
+  if(!isTouch){
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);
+    gl.uniform1f(uni.uBright,ph.bright*1.05);gl.uniform1f(uni.uGlowPass,1);
+    gl.drawArrays(gl.POINTS,0,drawCount);
+    gl.depthMask(true);
+  }
   drawSnow(now/1000,view.aspect,px,snowAmt*.32*(1-ph.black));
   drawFx(t);
   drawFW(dt,view.scaleX*view.aspect,view.aspect,view.offX,view.offY,px);
@@ -1655,7 +1657,7 @@ function customerData(){
   return d;
 }
 $("own-link").addEventListener("click",function(){
-  var link=location.origin+location.pathname+"?c="+encodeC(customerData());
+  var link=location.origin+location.pathname+"?v=11&c="+encodeC(customerData());
   var out=$("own-link-out");out.textContent=link;out.style.display="block";
   if(navigator.clipboard)navigator.clipboard.writeText(link).catch(function(){});
   showToast("客户链接已生成并复制");
