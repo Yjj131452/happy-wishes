@@ -560,9 +560,9 @@ function buildParticles(){
   }
   /* band, ornaments, moon drawn in 2D fx layer */
   /* visible dark trunk */
-  for(var i=0;i<420;i++){
-    var a8=rand()*Math.PI*2,r8=.05*Math.sqrt(rand());
-    pushP(Math.cos(a8)*r8,rr(-1.52,-1.18),Math.sin(a8)*r8,TYPES.TRUNK,rr(.15,.55),rr(1.6,2.6));
+  for(var i=0;i<1400;i++){
+    var a8=rand()*Math.PI*2,y8=rr(-1.74,-1.15),r8=(.045+.035*clamp((-1.15-y8)/.6,0,1))*Math.sqrt(rand());
+    pushP(Math.cos(a8)*r8,y8,Math.sin(a8)*r8,TYPES.TRUNK,rr(.25,.8),rr(1.7,2.9));
   }
 }
 var VSH=[
@@ -606,7 +606,7 @@ var VSH=[
 " else if(type<6.5){col=vec3(1.);alpha=0.;}",
 " else if(type<7.5){col=vec3(1.);alpha=0.;}",
 " else if(type<8.5){col=vec3(1.);alpha=0.;}",
-" else if(type<9.5){col=mix(vec3(.20,.12,.30),vec3(.38,.26,.48),shade);alpha=.55;}",
+" else if(type<9.5){col=mix(vec3(.30,.16,.34),vec3(.62,.40,.52),shade);alpha=.9;}",
 " else{col=mix(vec3(1.,.62,.22),vec3(1.,.92,.66),shade);alpha=uCandle*.95*tw;ps*=1.15;}",
 " /* candle phase: only subset forms candle, rest hidden */",
 " float candleVis=type>9.5?1.:(seed<.56?1.:0.);",
@@ -1125,6 +1125,39 @@ function drawGroundMoon(t,w,h){
     pool.addColorStop(.78,"rgba(160,150,255,.07)");pool.addColorStop(1,"rgba(160,150,255,0)");
     fx.fillStyle=pool;fx.beginPath();fx.arc(0,0,ts.rx*.86,0,6.284);fx.fill();fx.restore();
     glowDot(ts.cx,ts.base+2,ts.rx*.80,"rgba(170,195,255,A)",.34);
+    /* visible trunk: tapered, bark gradient, glowing rim, root flare */
+    (function(){
+      var th=Math.min(h*.075,ts.rx*.36),tw=Math.max(8,ts.rx*.055);
+      var ty0=ts.base-th*1.15,ty1=ts.base+th*.48;
+      fx.save();
+      var tg=fx.createLinearGradient(ts.cx-tw,0,ts.cx+tw,0);
+      tg.addColorStop(0,"rgba(46,22,44,.96)");tg.addColorStop(.38,"rgba(112,62,74,.97)");
+      tg.addColorStop(.58,"rgba(150,92,96,.97)");tg.addColorStop(1,"rgba(40,18,40,.96)");
+      fx.fillStyle=tg;fx.shadowColor="rgba(255,170,210,.55)";fx.shadowBlur=12;
+      fx.beginPath();
+      fx.moveTo(ts.cx-tw*.62,ty0);
+      fx.quadraticCurveTo(ts.cx-tw*.72,(ty0+ty1)/2,ts.cx-tw*1.05,ty1);
+      fx.quadraticCurveTo(ts.cx,ty1+th*.08,ts.cx+tw*1.05,ty1);
+      fx.quadraticCurveTo(ts.cx+tw*.72,(ty0+ty1)/2,ts.cx+tw*.62,ty0);
+      fx.quadraticCurveTo(ts.cx,ty0-th*.08,ts.cx-tw*.62,ty0);
+      fx.closePath();fx.fill();fx.shadowBlur=0;
+      /* bark grooves */
+      fx.strokeStyle="rgba(30,12,30,.55)";fx.lineWidth=1.4;fx.lineCap="round";
+      [-.34,0,.34].forEach(function(f){
+        fx.beginPath();fx.moveTo(ts.cx+tw*f,ty0+th*.08);
+        fx.quadraticCurveTo(ts.cx+tw*f*1.25,(ty0+ty1)/2,ts.cx+tw*f*1.7,ty1-th*.05);fx.stroke();
+      });
+      /* warm rim light + star dust on trunk */
+      fx.strokeStyle="rgba(255,205,225,.75)";fx.lineWidth=1.6;
+      fx.beginPath();fx.moveTo(ts.cx-tw*.62,ty0+2);
+      fx.quadraticCurveTo(ts.cx-tw*.72,(ty0+ty1)/2,ts.cx-tw*1.02,ty1-2);fx.stroke();
+      for(var i=0;i<26;i++){
+        var yy=ty0+((i*37)%23)/23*(ty1-ty0),xx=ts.cx+Math.sin(i*2.4)*tw*.55;
+        fx.fillStyle="rgba(255,230,245,"+(.35+.5*Math.abs(Math.sin(t*2+i)))+")";
+        fx.beginPath();fx.arc(xx,yy,i%5===0?1.7:1.05,0,6.284);fx.fill();
+      }
+      fx.restore();
+    })();
     /* one faint breathing arc, broken and soft */
     fx.save();fx.translate(ts.cx,ts.base+8);fx.scale(1,.20);
     fx.strokeStyle="rgba(225,238,255,"+(.20+.07*Math.sin(t*1.6))+")";fx.lineWidth=2.2;
@@ -1657,7 +1690,7 @@ function customerData(){
   return d;
 }
 $("own-link").addEventListener("click",function(){
-  var link=location.origin+location.pathname+"?v=12&c="+encodeC(customerData());
+  var link=location.origin+location.pathname+"?v=13&c="+encodeC(customerData());
   var out=$("own-link-out");out.textContent=link;out.style.display="block";
   if(navigator.clipboard)navigator.clipboard.writeText(link).catch(function(){});
   showToast("客户链接已生成并复制");
