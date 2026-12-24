@@ -641,6 +641,17 @@ var prog=null,uni={},bufs={},totalCount=0,drawCount=0;
 function initGL(){
   if(!gl)return;
   buildParticles();
+  /* shuffle so fps degrade thins the whole tree evenly instead of
+     truncating the top tiers (particles are built bottom layer first) */
+  (function(){
+    var n=P.pos.length/3,idx=[];
+    for(var i=0;i<n;i++)idx.push(i);
+    for(var i=n-1;i>0;i--){var j=Math.floor(rand()*(i+1)),t=idx[i];idx[i]=idx[j];idx[j]=t}
+    function perm(arr,w){var out=new Array(arr.length);
+      for(var i=0;i<n;i++)for(var k=0;k<w;k++)out[i*w+k]=arr[idx[i]*w+k];
+      return out}
+    P.pos=perm(P.pos,3);P.candle=perm(P.candle,3);P.dir=perm(P.dir,3);P.meta=perm(P.meta,4);
+  })();
   totalCount=P.pos.length/3;drawCount=totalCount;
   prog=makeProgram(VSH,FSH);gl.useProgram(prog);
   function buf(name,data,attr,size){
@@ -1522,7 +1533,7 @@ function frame(now){
   fpsAcc+=dt;fpsN++;fpsTimer+=dt;
   if(fpsTimer>2.5){
     var fps=fpsN/Math.max(fpsAcc,.001);
-    if(fps<34&&degradeStep<3){degradeStep++;drawCount=Math.max(16000,Math.floor(totalCount*Math.pow(.72,degradeStep)))}
+    if(fps<28&&degradeStep<3){degradeStep++;drawCount=Math.max(Math.floor(totalCount*.5),Math.floor(totalCount*Math.pow(.82,degradeStep)))}
     fpsAcc=0;fpsN=0;fpsTimer=0;
   }
 }
